@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CAR-T Cell Therapy — Interactive Biomedical Word Search</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Biomedical Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Canvas Confetti for Victory Celebration -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #f0f9ff 0%, #fdf2f8 50%, #f5f3ff 100%);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg-gradient);
+            min-height: 100vh;
+            color: #1e293b;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-mono-grid {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Subtle biomedical background pattern */
+        .bio-pattern {
+            background-image: radial-gradient(rgba(56, 189, 248, 0.15) 1.5px, transparent 1.5px),
+                              radial-gradient(rgba(244, 114, 182, 0.12) 1.5px, transparent 1.5px);
+            background-size: 32px 32px;
+            background-position: 0 0, 16px 16px;
+        }
+
+        /* Word Search Grid Container & Cells */
+        #word-grid {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(0, 1fr));
+            gap: 4px;
+            touch-action: none; /* Prevent scrolling while dragging on touch devices */
+            user-select: none;
+        }
+
+        @media (min-width: 640px) {
+            #word-grid {
+                gap: 6px;
+            }
+        }
+
+        .grid-cell {
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: clamp(0.85rem, 2.8vw, 1.25rem);
+            background-color: #ffffff;
+            color: #334155;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 0 0 1px rgba(226, 232, 240, 0.9);
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease, color 0.15s ease;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .grid-cell:hover {
+            background-color: #f8fafc;
+            box-shadow: inset 0 0 0 1.5px #93c5fd;
+        }
+
+        /* Active Drag Selection */
+        .grid-cell.selecting {
+            background: linear-gradient(135deg, #3b82f6, #ec4899) !important;
+            color: #ffffff !important;
+            transform: scale(1.08);
+            z-index: 10;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+        }
+
+        /* Hint Pulse Animation */
+        @keyframes hintPulse {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+                background-color: #fef3c7;
+                color: #b45309;
+            }
+            50% {
+                transform: scale(1.14);
+                box-shadow: 0 0 0 8px rgba(245, 158, 11, 0);
+                background-color: #fde68a;
+                color: #92400e;
+            }
+        }
+
+        .grid-cell.hint-active {
+            animation: hintPulse 1.1s infinite ease-in-out;
+            z-index: 15;
+            border: 2px solid #f59e0b;
+        }
+
+        /* Found Word Animation */
+        @keyframes popFound {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+            100% { transform: scale(1); }
+        }
+
+        .grid-cell.just-found {
+            animation: popFound 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* Glassmorphism Cards */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.06), 0 4px 12px -2px rgba(59, 130, 246, 0.04);
+        }
+
+        /* Modal Transitions */
+        .modal-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .modal-panel {
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bio-pattern antialiased selection:bg-sky-200 selection:text-sky-900">
+
+    <!-- Top Header / Navigation Bar -->
+    <header class="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-3">
+        <div class="glass-card rounded-2xl p-4 sm:px-6 sm:py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-3.5">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-sky-500 to-pink-500 flex items-center justify-center text-white shadow-md shrink-0">
+                    <i class="fa-solid fa-dna text-xl"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider rounded-full bg-sky-100 text-sky-700 border border-sky-200">
+                            Immunotherapy Quiz
+                        </span>
+                        <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-pink-100 text-pink-700 border border-pink-200">
+                            Bilingual EN • VI
+                        </span>
+                    </div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight mt-1">
+                        CAR-T Cell Therapy <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-600 to-pink-600">Word Search</span>
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        Kéo chọn các thuật ngữ miễn dịch học trên lưới chữ để khám phá cơ chế hoạt động của liệu pháp CAR-T.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Controls & Progress Counter -->
+            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 justify-between md:justify-end border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
+                <!-- Progress Pill -->
+                <div class="flex items-center gap-2 bg-slate-50 border border-slate-200/80 px-3.5 py-2 rounded-xl">
+                    <i class="fa-solid fa-microscope text-sky-500"></i>
+                    <span class="text-xs font-semibold text-slate-500 uppercase">Found:</span>
+                    <span id="progress-count" class="text-base font-extrabold text-slate-800">0/10</span>
+                </div>
+
+                <!-- Hint Button -->
+                <button id="btn-hint" type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-700 border border-amber-200 transition-all shadow-sm cursor-pointer" title="Làm sáng chữ cái đầu tiên của một từ chưa tìm thấy">
+                    <i class="fa-regular fa-lightbulb text-amber-500"></i>
+                    <span>Gợi ý (Hint)</span>
+                </button>
+
+                <!-- New Game Button -->
+                <button id="btn-new-game" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 active:scale-95 text-white transition-all shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span>Lưới mới</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-10 pt-2">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Left Column: 12x12 Interactive Word Search Grid -->
+            <section class="lg:col-span-7 glass-card rounded-3xl p-4 sm:p-6 flex flex-col items-center">
+                <div class="w-full flex items-center justify-between mb-3 px-1">
+                    <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500">
+                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Nhấn & kéo chuột (hoặc vuốt) qua các chữ cái liên tiếp</span>
+                    </div>
+                    <div id="live-selection-badge" class="hidden px-3 py-1 rounded-full text-xs font-bold font-mono-grid bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-sm">
+                        ---
+                    </div>
+                </div>
+
+                <!-- Grid Wrapper -->
+                <div class="w-full max-w-[540px] bg-slate-100/80 p-2.5 sm:p-3.5 rounded-2xl border border-slate-200/80 shadow-inner">
+                    <div id="word-grid" class="font-mono-grid" aria-label="CAR-T Word Search Grid">
+                        <!-- 144 cells generated dynamically via JS -->
+                    </div>
+                </div>
+
+                <!-- Quick Legend Footer -->
+                <div class="w-full max-w-[540px] mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 px-1">
+                    <span><i class="fa-solid fa-arrows-up-down-left-right mr-1 text-sky-400"></i> Hướng chữ: Ngang, Dọc, Chéo (Xuôi & Ngược)</span>
+                    <span><i class="fa-solid fa-circle-info mr-1 text-pink-400"></i> Chọn đúng từ để mở giải thích</span>
+                </div>
+            </section>
+
+            <!-- Right Column: Target Vocabulary List & Inline Explanation Card -->
+            <aside class="lg:col-span-5 flex flex-col gap-5">
+
+                <!-- Target Word Bank Card -->
+                <div class="glass-card rounded-3xl p-5 sm:p-6">
+                    <div class="flex items-center justify-between mb-3.5">
+                        <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-list-check text-pink-500"></i>
+                            <span>Danh sách thuật ngữ (10 từ)</span>
+                        </h2>
+                        <span class="text-xs font-medium text-slate-400">Bấm từ đã tìm để xem lại</span>
+                    </div>
+
+                    <!-- Progress Bar -->
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-4">
+                        <div id="progress-bar" class="h-full bg-gradient-to-r from-sky-500 to-pink-500 transition-all duration-500 rounded-full" style="width: 0%;"></div>
+                    </div>
+
+                    <!-- Word Chips Grid -->
+                    <div id="word-list" class="grid grid-cols-2 sm:grid-cols-2 gap-2.5">
+                        <!-- Word items generated via JS -->
+                    </div>
+                </div>
+
+                <!-- Persistent Bilingual Knowledge Card (Updates whenever a word is found or clicked) -->
+                <div id="inline-info-card" class="glass-card rounded-3xl p-5 sm:p-6 border-l-4 border-l-sky-500 transition-all">
+                    <div id="inline-placeholder" class="text-center py-6 px-3">
+                        <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-500 flex items-center justify-center mx-auto mb-3 text-xl">
+                            <i class="fa-solid fa-book-open-reader"></i>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-700">Thẻ kiến thức song ngữ Anh - Việt</h3>
+                        <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                            Khi bạn tìm được một thuật ngữ trên lưới, giải thích chi tiết về vai trò sinh học phân tử của nó sẽ hiển thị tại đây và trong cửa sổ nổi.
+                        </p>
+                    </div>
+
+                    <div id="inline-content" class="hidden">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <span id="inline-badge" class="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide bg-sky-100 text-sky-800">
+                                TERM
+                            </span>
+                            <button id="btn-open-modal-again" type="button" class="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1 cursor-pointer">
+                                <i class="fa-solid fa-up-right-and-down-left-from-center"></i> Phóng to
+                            </button>
+                        </div>
+                        <h3 id="inline-full-name" class="text-base font-extrabold text-slate-800 leading-snug"></h3>
+                        <p id="inline-vi-title" class="text-xs font-semibold text-pink-600 mt-0.5 mb-3"></p>
+
+                        <div class="space-y-2.5 text-xs sm:text-sm">
+                            <div class="p-3 rounded-xl bg-sky-50/70 border border-sky-100">
+                                <div class="font-bold text-sky-800 text-[11px] uppercase tracking-wider mb-1">
+                                    <i class="fa-solid fa-globe mr-1"></i> English Definition
+                                </div>
+                                <p id="inline-desc-en" class="text-slate-700 leading-relaxed"></p>
+                            </div>
+                            <div class="p-3 rounded-xl bg-pink-50/70 border border-pink-100">
+                                <div class="font-bold text-pink-800 text-[11px] uppercase tracking-wider mb-1">
+                                    <i class="fa-solid fa-language mr-1"></i> Giải thích Tiếng Việt
+                                </div>
+                                <p id="inline-desc-vi" class="text-slate-700 leading-relaxed"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </aside>
+        </div>
+    </main>
+
+    <!-- Bilingual Explanation Modal (Pops up automatically upon finding a word) -->
+    <div id="term-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-term-title">
+        <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-100 modal-panel transform scale-95 opacity-0" id="term-modal-panel">
+            <!-- Top Accent Banner -->
+            <div id="modal-header-bg" class="px-6 py-5 bg-gradient-to-r from-sky-500 to-pink-500 text-white relative">
+                <div class="flex items-center justify-between">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/20 backdrop-blur-md">
+                        <i class="fa-solid fa-circle-check"></i> Đã tìm thấy thuật ngữ!
+                    </span>
+                    <button id="btn-close-modal" type="button" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors cursor-pointer" aria-label="Đóng">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <h2 id="modal-term-title" class="text-2xl sm:text-3xl font-extrabold mt-3 tracking-tight">CAR-T</h2>
+                <p id="modal-term-subtitle" class="text-sm sm:text-base font-medium text-white/95 mt-0.5">Chimeric Antigen Receptor T-cell</p>
+            </div>
+
+            <!-- Bilingual Body -->
+            <div class="p-6 space-y-4">
+                <!-- Vietnamese Name Highlight -->
+                <div class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <i class="fa-solid fa-dna text-pink-500 text-base"></i>
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Thuật ngữ Tiếng Việt</span>
+                        <span id="modal-vi-name" class="text-sm font-bold text-slate-800">Tế bào T mang thụ thể kháng nguyên khảm</span>
+                    </div>
+                </div>
+
+                <!-- English Block -->
+                <div class="p-4 rounded-2xl bg-sky-50/80 border border-sky-100">
+                    <div class="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-700 mb-1.5">
+                        <span class="px-1.5 py-0.5 rounded bg-sky-200/70 text-sky-900 text-[10px]">EN</span>
+                        <span>Molecular & Immunological Role</span>
+                    </div>
+                    <p id="modal-desc-en" class="text-sm text-slate-700 leading-relaxed"></p>
+                </div>
+
+                <!-- Vietnamese Block -->
+                <div class="p-4 rounded-2xl bg-pink-50/80 border border-pink-100">
+                    <div class="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-pink-700 mb-1.5">
+                        <span class="px-1.5 py-0.5 rounded bg-pink-200/70 text-pink-900 text-[10px]">VI</span>
+                        <span>Vai trò trong Liệu pháp CAR-T</span>
+                    </div>
+                    <p id="modal-desc-vi" class="text-sm text-slate-700 leading-relaxed"></p>
+                </div>
+
+                <div class="pt-1 flex justify-end">
+                    <button id="btn-continue-game" type="button" class="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-sm bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-md cursor-pointer">
+                        Tiếp tục tìm từ <i class="fa-solid fa-arrow-right ml-1.5"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory Celebration Modal -->
+    <div id="victory-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl border border-slate-100 transform transition-all">
+            <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-sky-400 to-pink-500 text-white flex items-center justify-center mx-auto text-3xl shadow-lg mb-4 animate-bounce">
+                <i class="fa-solid fa-trophy"></i>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 uppercase tracking-wider">
+                Mission Accomplished • 10/10
+            </span>
+            <h2 class="text-2xl font-extrabold text-slate-800 mt-3">Xuất sắc! Hoàn thành xuất sắc</h2>
+            <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+                Bạn đã giải mã toàn bộ <strong>10 thuật ngữ cốt lõi</strong> về cấu trúc thụ thể CAR, cơ chế nhận diện kháng nguyên và vi môi trường khối u (TME).
+            </p>
+            <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+                <button id="btn-victory-review" type="button" class="px-5 py-2.5 rounded-xl font-semibold text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer">
+                    Xem lại bảng từ
+                </button>
+                <button id="btn-victory-replay" type="button" class="px-5 py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-sky-600 to-pink-600 hover:opacity-95 text-white shadow-md transition-all cursor-pointer">
+                    <i class="fa-solid fa-rotate-right mr-1.5"></i> Chơi lưới mới
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * BIOMEDICAL KNOWLEDGE BASE: CAR-T CELL THERAPY VOCABULARY (EN & VI)
+         * Standardized with international IUPAC & molecular immunology nomenclature
+         * ============================================================================
+         */
+        const TERMS_DATA = [
+            {
+                word: "CART",
+                display: "CAR-T",
+                fullNameEn: "Chimeric Antigen Receptor T-cell",
+                fullNameVi: "Tế bào T mang thụ thể kháng nguyên khảm",
+                descEn: "Genetically engineered T-lymphocytes equipped with synthetic Chimeric Antigen Receptors (CARs) designed to specifically recognize tumor-associated antigens and eliminate cancer cells.",
+                descVi: "Tế bào miễn dịch T được biến đổi gene để biểu hiện thụ thể kháng nguyên khảm (CAR) tổng hợp trên bề mặt, giúp nhận diện chính xác và tiêu diệt đặc hiệu tế bào ung thư.",
+                colorBg: "#dbeafe", // Pastel Sky Blue
+                colorText: "#1e40af",
+                colorBorder: "#93c5fd",
+                badgeClass: "bg-blue-100 text-blue-800 border-blue-300"
+            },
+            {
+                word: "CELL",
+                display: "CELL",
+                fullNameEn: "T-cell / Cytotoxic Immune Cell",
+                fullNameVi: "Tế bào T (Tế bào lympho T / Tế bào T gây độc CD8+)",
+                descEn: "A vital type of lymphocyte central to cell-mediated immunity, including cytotoxic CD8+ T-cells capable of directly killing target cells. In CAR-T therapy, autologous patient T-cells are harvested, activated, engineered, and re-infused.",
+                descVi: "Loại tế bào bạch cầu lympho đóng vai trò trung tâm trong miễn dịch qua trung gian tế bào, bao gồm các tế bào T gây độc (CD8+) có khả năng tiêu diệt trực tiếp tế bào đích. Tế bào T của bệnh nhân được thu thập, hoạt hóa, gắn gene CAR và truyền lại vào cơ thể.",
+                colorBg: "#fce7f3", // Pastel Pink
+                colorText: "#9d174d",
+                colorBorder: "#f9a8d4",
+                badgeClass: "bg-pink-100 text-pink-800 border-pink-300"
+            },
+            {
+                word: "MHC",
+                display: "MHC",
+                fullNameEn: "Major Histocompatibility Complex",
+                fullNameVi: "Phức hợp hòa hợp mô chính",
+                descEn: "Cell-surface molecules that present peptide antigens to conventional T-cell receptors (TCRs). A major advantage of CAR-T cells is their ability to recognize surface antigens independently of MHC, overcoming tumor MHC downregulation.",
+                descVi: "Các phân tử trình diện kháng nguyên peptide trên bề mặt tế bào cho thụ thể tế bào T thông thường (TCR). Ưu thế vượt trội của CAR-T là nhận diện trực tiếp kháng nguyên bề mặt độc lập với MHC, khắc phục cơ chế ẩn mình (giảm biểu hiện MHC) của tế bào ung thư.",
+                colorBg: "#e0e7ff", // Pastel Indigo
+                colorText: "#3730a3",
+                colorBorder: "#a5b4fc",
+                badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-300"
+            },
+            {
+                word: "IDO",
+                display: "IDO",
+                fullNameEn: "Indoleamine 2,3-dioxygenase",
+                fullNameVi: "Enzyme nội bào ức chế miễn dịch IDO",
+                descEn: "An intracellular immunosuppressive enzyme overexpressed in the Tumor Microenvironment (TME) that catabolizes the essential amino acid tryptophan into kynurenine, starving T-cells and impairing CAR-T proliferation and cytotoxicity.",
+                descVi: "Enzyme nội bào ức chế miễn dịch biểu hiện quá mức trong vi môi trường khối u (TME), xúc tác dị hóa amino acid thiết yếu tryptophan thành kynurenine, gây cạn kiệt tryptophan và làm suy yếu sự tăng sinh cũng như độc tính tế bào của CAR-T.",
+                colorBg: "#fef3c7", // Pastel Amber
+                colorText: "#92400e",
+                colorBorder: "#fcd34d",
+                badgeClass: "bg-amber-100 text-amber-800 border-amber-300"
+            },
+            {
+                word: "VEGF",
+                display: "VEGF",
+                fullNameEn: "Vascular Endothelial Growth Factor",
+                fullNameVi: "Yếu tố tăng trưởng nội mô mạch máu",
+                descEn: "A signaling protein that stimulates tumor angiogenesis and creates abnormal, leaky tumor vasculature, forming a physical and immunosuppressive barrier that impedes CAR-T cell infiltration into solid tumors.",
+                descVi: "Protein truyền tín hiệu kích thích tăng sinh mạch máu bất thường nuôi khối u, tạo ra hàng rào vật lý và ức chế miễn dịch cản trở tế bào CAR-T xâm nhập vào bên trong các khối u đặc (solid tumors).",
+                colorBg: "#d1fae5", // Pastel Emerald
+                colorText: "#065f46",
+                colorBorder: "#6ee7b7",
+                badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300"
+            },
+            {
+                word: "SCFV",
+                display: "scFv",
+                fullNameEn: "Single-chain Variable Fragment",
+                fullNameVi: "Đoạn biến đổi chuỗi đơn của kháng thể",
+                descEn: "A fusion protein combining the variable regions of heavy (VH) and light (VL) immunoglobulin chains via a flexible peptide linker. It forms the extracellular antigen-binding domain of a CAR receptor.",
+                descVi: "Protein dung hợp kết nối vùng biến đổi chuỗi nặng (VH) và chuỗi nhẹ (VL) của kháng thể đơn dòng bằng cầu nối peptide, đóng vai trò là vùng gắn kháng nguyên ngoại bào của thụ thể CAR.",
+                colorBg: "#f3e8ff", // Pastel Purple
+                colorText: "#6b21a8",
+                colorBorder: "#d8b4fe",
+                badgeClass: "bg-purple-100 text-purple-800 border-purple-300"
+            },
+            {
+                word: "ANTIGEN",
+                display: "ANTIGEN",
+                fullNameEn: "Tumor-Associated Antigen",
+                fullNameVi: "Kháng nguyên bề mặt tế bào ung thư",
+                descEn: "Specific target molecules expressed on cancer cell surfaces (e.g., CD19, BCMA) recognized by CAR-T cells. Downregulation or mutation of these targets leads to 'antigen escape' relapse.",
+                descVi: "Các phân tử đặc hiệu trên bề mặt tế bào ung thư (như CD19, BCMA) làm mục tiêu cho thụ thể CAR nhận diện. Sự mất biểu hiện hoặc đột biến các dấu ấn này dẫn đến hiện tượng 'thoát kháng nguyên' (antigen escape) gây tái phát.",
+                colorBg: "#ffe4e6", // Pastel Rose
+                colorText: "#9f1239",
+                colorBorder: "#fda4af",
+                badgeClass: "bg-rose-100 text-rose-800 border-rose-300"
+            },
+            {
+                word: "TUMOR",
+                display: "TUMOR",
+                fullNameEn: "Hematologic Malignancies & Solid Tumors",
+                fullNameVi: "Khối u & Ung thư huyết học (Khối u đặc & Ung thư máu)",
+                descEn: "An abnormal proliferation of malignant cells. While CAR-T achieves high remission rates in hematologic malignancies (such as leukemia and lymphoma), solid tumors pose dense stromal barriers and immunosuppressive microenvironments.",
+                descVi: "Sự tăng sinh bất thường của các tế bào ác tính. Liệu pháp CAR-T đạt hiệu quả lui bệnh rất cao trên các bệnh ung thư huyết học (như bạch cầu cấp, u lympho), nhưng vẫn gặp nhiều thách thức trước hàng rào mô đệm dày đặc và vi môi trường ức chế miễn dịch của khối u đặc.",
+                colorBg: "#ccfbf1", // Pastel Teal
+                colorText: "#115e59",
+                colorBorder: "#5eead4",
+                badgeClass: "bg-teal-100 text-teal-800 border-teal-300"
+            },
+            {
+                word: "CYTOKINE",
+                display: "CYTOKINE",
+                fullNameEn: "Cytokines & Cytokine Release Syndrome (CRS)",
+                fullNameVi: "Cytokine & Hội chứng giải phóng Cytokine",
+                descEn: "Small immune signaling proteins (e.g., IL-6, IFN-γ) secreted upon CAR-T activation. Rapid, excessive systemic release triggers Cytokine Release Syndrome (CRS), a hallmark inflammatory toxicity requiring clinical management.",
+                descVi: "Các protein truyền tín hiệu miễn dịch (như IL-6, IFN-γ) tiết ra ồ ạt khi CAR-T được hoạt hóa và tiêu diệt tế bào đích. Sự giải phóng quá mức gây ra hội chứng giải phóng cytokine (CRS) — độc tính viêm toàn thân điển hình cần kiểm soát lâm sàng.",
+                colorBg: "#ffedd5", // Pastel Orange
+                colorText: "#9a3412",
+                colorBorder: "#fdba74",
+                badgeClass: "bg-orange-100 text-orange-800 border-orange-300"
+            },
+            {
+                word: "CD19",
+                display: "CD19",
+                fullNameEn: "Cluster of Differentiation 19",
+                fullNameVi: "Kháng nguyên bề mặt CD19 (Tế bào Lympho B)",
+                descEn: "A transmembrane glycoprotein universally expressed across normal and malignant B-lineage lymphocytes. It is the classic, FDA-approved target antigen for CAR-T therapies in B-cell leukemias and lymphomas.",
+                descVi: "Glycoprotein xuyên màng biểu hiện đặc trưng trên dòng tế bào lympho B bình thường lẫn ác tính. Đây là kháng nguyên mục tiêu kinh điển và thành công nhất được FDA phê duyệt cho liệu pháp CAR-T trong điều trị bạch cầu cấp và u lympho tế bào B.",
+                colorBg: "#e0f2fe", // Pastel Cyan-Blue
+                colorText: "#075985",
+                colorBorder: "#7dd3fc",
+                badgeClass: "bg-sky-100 text-sky-800 border-sky-300"
+            }
+        ];
+
+        /**
+         * ============================================================================
+         * GAME CONFIGURATION & STATE
+         * ============================================================================
+         */
+        const GRID_SIZE = 12;
+        // 8 directions: horizontal, vertical, and diagonals (forward & backward)
+        const DIRECTIONS = [
+            { dr: 0, dc: 1 },   // Right
+            { dr: 0, dc: -1 },  // Left
+            { dr: 1, dc: 0 },   // Down
+            { dr: -1, dc: 0 },  // Up
+            { dr: 1, dc: 1 },   // Diagonal Down-Right
+            { dr: 1, dc: -1 },  // Diagonal Down-Left
+            { dr: -1, dc: 1 },  // Diagonal Up-Right
+            { dr: -1, dc: -1 }  // Diagonal Up-Left
+        ];
+
+        let grid = [];                 // 2D array of characters
+        let placedWords = [];          // Array of { termObj, cells: [{r, c}, ...] }
+        let foundWords = new Set();    // Set of found word strings (e.g. "CART")
+        let isDragging = false;
+        let dragStartCell = null;      // { r, c }
+        let currentSelection = [];     // Array of { r, c } along valid straight line
+        let activeViewedTerm = null;   // Currently inspected termObj
+
+        // DOM References
+        const gridEl = document.getElementById('word-grid');
+        const wordListEl = document.getElementById('word-list');
+        const progressCountEl = document.getElementById('progress-count');
+        const progressBarEl = document.getElementById('progress-bar');
+        const liveSelectionBadge = document.getElementById('live-selection-badge');
+
+        // Modal Elements
+        const termModal = document.getElementById('term-modal');
+        const termModalPanel = document.getElementById('term-modal-panel');
+        const victoryModal = document.getElementById('victory-modal');
+
+        /**
+         * ============================================================================
+         * WORD SEARCH GRID GENERATOR (WITH BACKTRACKING RETRY)
+         * ============================================================================
+         */
+        function generateNewPuzzle() {
+            foundWords.clear();
+            placedWords = [];
+            isDragging = false;
+            dragStartCell = null;
+            currentSelection = [];
+            activeViewedTerm = null;
+
+            // Reset Inline Card
+            document.getElementById('inline-placeholder').classList.remove('hidden');
+            document.getElementById('inline-content').classList.add('hidden');
+            updateProgressUI();
+
+            // Sort words longest first to ensure smooth placement in 12x12 grid
+            const sortedTerms = [...TERMS_DATA].sort((a, b) => b.word.length - a.word.length);
+
+            let success = false;
+            let globalAttempts = 0;
+
+            while (!success && globalAttempts < 100) {
+                globalAttempts++;
+                grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(''));
+                placedWords = [];
+                let allPlaced = true;
+
+                for (const termObj of sortedTerms) {
+                    const placed = tryPlaceWord(termObj);
+                    if (!placed) {
+                        allPlaced = false;
+                        break;
+                    }
+                }
+
+                if (allPlaced) {
+                    success = true;
+                }
+            }
+
+            // Fill remaining empty cells with weighted biomedical-friendly uppercase letters
+            const fillerPool = "ABCDEFGHILMNOPRSTUVWXY";
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (grid[r][c] === '') {
+                        grid[r][c] = fillerPool[Math.floor(Math.random() * fillerPool.length)];
+                    }
+                }
+            }
+
+            renderGrid();
+            renderWordList();
+        }
+
+        function tryPlaceWord(termObj) {
+            const word = termObj.word;
+            const len = word.length;
+            const candidates = [];
+
+            // Generate all valid (row, col, direction) placements
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    for (const dir of DIRECTIONS) {
+                        const endR = r + dir.dr * (len - 1);
+                        const endC = c + dir.dc * (len - 1);
+
+                        if (endR < 0 || endR >= GRID_SIZE || endC < 0 || endC >= GRID_SIZE) {
+                            continue;
+                        }
+
+                        let canFit = true;
+                        let overlaps = 0;
+
+                        for (let i = 0; i < len; i++) {
+                            const nr = r + dir.dr * i;
+                            const nc = c + dir.dc * i;
+                            const existing = grid[nr][nc];
+
+                            if (existing !== '' && existing !== word[i]) {
+                                canFit = false;
+                                break;
+                            }
+                            if (existing === word[i]) {
+                                overlaps++;
+                            }
+                        }
+
+                        if (canFit) {
+                            // Favor slight overlap or clean placement randomly
+                            candidates.push({ r, c, dir, overlaps });
+                        }
+                    }
+                }
+            }
+
+            if (candidates.length === 0) return false;
+
+            // Shuffle candidates for variety
+            for (let i = candidates.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+            }
+
+            const chosen = candidates[0];
+            const cells = [];
+
+            for (let i = 0; i < len; i++) {
+                const nr = chosen.r + chosen.dir.dr * i;
+                const nc = chosen.c + chosen.dir.dc * i;
+                grid[nr][nc] = word[i];
+                cells.push({ r: nr, c: nc });
+            }
+
+            placedWords.push({ termObj, cells });
+            return true;
+        }
+
+        /**
+         * ============================================================================
+         * RENDERING FUNCTIONS
+         * ============================================================================
+         */
+        function renderGrid() {
+            gridEl.innerHTML = '';
+
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell';
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    cell.textContent = grid[r][c];
+                    gridEl.appendChild(cell);
+                }
+            }
+        }
+
+        function renderWordList() {
+            wordListEl.innerHTML = '';
+
+            TERMS_DATA.forEach(termObj => {
+                const isFound = foundWords.has(termObj.word);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.word = termObj.word;
+
+                if (isFound) {
+                    btn.className = `flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer shadow-sm hover:brightness-95`;
+                    btn.style.backgroundColor = termObj.colorBg;
+                    btn.style.borderColor = termObj.colorBorder;
+                    btn.style.color = termObj.colorText;
+                    btn.innerHTML = `
+                        <span class="font-bold text-sm line-through decoration-2 opacity-90">${termObj.display}</span>
+                        <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/70">
+                            <i class="fa-solid fa-check"></i> Info
+                        </span>
+                    `;
+                    btn.addEventListener('click', () => {
+                        showTermExplanation(termObj, true);
+                    });
+                } else {
+                    btn.className = `flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-slate-700 text-left transition-all cursor-default`;
+                    btn.innerHTML = `
+                        <span class="font-bold text-sm tracking-wide">${termObj.display}</span>
+                        <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+                    `;
+                }
+
+                wordListEl.appendChild(btn);
+            });
+        }
+
+        function getCellElement(r, c) {
+            return gridEl.querySelector(`.grid-cell[data-r="${r}"][data-c="${c}"]`);
+        }
+
+        function applyFoundStylingToGrid(placedItem, animate = false) {
+            const { termObj, cells } = placedItem;
+            cells.forEach(({ r, c }) => {
+                const el = getCellElement(r, c);
+                if (!el) return;
+                el.classList.remove('hint-active');
+                el.style.backgroundColor = termObj.colorBg;
+                el.style.color = termObj.colorText;
+                el.style.boxShadow = `inset 0 0 0 1.5px ${termObj.colorBorder}`;
+                if (animate) {
+                    el.classList.remove('just-found');
+                    void el.offsetWidth; // trigger reflow
+                    el.classList.add('just-found');
+                }
+            });
+        }
+
+        function updateProgressUI() {
+            const count = foundWords.size;
+            const total = TERMS_DATA.length;
+            progressCountEl.textContent = `${count}/${total}`;
+            progressBarEl.style.width = `${(count / total) * 100}%`;
+        }
+
+        /**
+         * ============================================================================
+         * POINTER / TOUCH DRAG SELECTION LOGIC
+         * ============================================================================
+         */
+        function getCellFromPoint(clientX, clientY) {
+            const target = document.elementFromPoint(clientX, clientY);
+            if (!target) return null;
+            const cell = target.closest('.grid-cell');
+            if (!cell || !gridEl.contains(cell)) return null;
+            return {
+                r: parseInt(cell.dataset.r, 10),
+                c: parseInt(cell.dataset.c, 10)
+            };
+        }
+
+        // Compute straight line cells (horizontal, vertical, or exact 45-degree diagonal)
+        function computeLineSelection(start, end) {
+            if (!start || !end) return [];
+            const dr = end.r - start.r;
+            const dc = end.c - start.c;
+
+            // Same single cell
+            if (dr === 0 && dc === 0) {
+                return [{ r: start.r, c: start.c }];
+            }
+
+            // Check horizontal, vertical, or exact 45-degree diagonal
+            const absR = Math.abs(dr);
+            const absC = Math.abs(dc);
+
+            if (dr === 0 || dc === 0 || absR === absC) {
+                const steps = Math.max(absR, absC);
+                const stepR = dr === 0 ? 0 : dr / absR;
+                const stepC = dc === 0 ? 0 : dc / absC;
+
+                const path = [];
+                for (let i = 0; i <= steps; i++) {
+                    path.push({
+                        r: start.r + stepR * i,
+                        c: start.c + stepC * i
+                    });
+                }
+                return path;
+            }
+
+            // Snap to closest valid octant direction when dragging slightly off-angle on mobile
+            const angle = Math.atan2(dr, dc); // radians
+            const octant = Math.round(angle / (Math.PI / 4));
+            const snappedRad = octant * (Math.PI / 4);
+            const stepR = Math.round(Math.sin(snappedRad));
+            const stepC = Math.round(Math.cos(snappedRad));
+            const steps = Math.max(absR, absC);
+
+            const path = [];
+            for (let i = 0; i <= steps; i++) {
+                const nr = start.r + stepR * i;
+                const nc = start.c + stepC * i;
+                if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+                    path.push({ r: nr, c: nc });
+                } else {
+                    break;
+                }
+            }
+            return path;
+        }
+
+        function highlightCurrentSelection() {
+            // Clear previous selecting states
+            gridEl.querySelectorAll('.grid-cell.selecting').forEach(el => {
+                el.classList.remove('selecting');
+            });
+
+            if (currentSelection.length === 0) {
+                liveSelectionBadge.classList.add('hidden');
+                return;
+            }
+
+            let selectedWordStr = '';
+            currentSelection.forEach(({ r, c }) => {
+                const el = getCellElement(r, c);
+                if (el) el.classList.add('selecting');
+                selectedWordStr += grid[r][c];
+            });
+
+            liveSelectionBadge.textContent = selectedWordStr;
+            liveSelectionBadge.classList.remove('hidden');
+        }
+
+        function handleDragStart(e) {
+            // Ignore right-click
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+            const cellCoords = getCellFromPoint(e.clientX, e.clientY);
+            if (!cellCoords) return;
+
+            isDragging = true;
+            dragStartCell = cellCoords;
+            currentSelection = [cellCoords];
+            highlightCurrentSelection();
+        }
+
+        function handleDragMove(e) {
+            if (!isDragging || !dragStartCell) return;
+            const cellCoords = getCellFromPoint(e.clientX, e.clientY);
+            if (!cellCoords) return;
+
+            currentSelection = computeLineSelection(dragStartCell, cellCoords);
+            highlightCurrentSelection();
+        }
+
+        function handleDragEnd() {
+            if (!isDragging) return;
+            isDragging = false;
+
+            if (currentSelection.length > 1) {
+                validateSelectedCells(currentSelection);
+            }
+
+            // Clear visual selection highlight
+            currentSelection = [];
+            highlightCurrentSelection();
+            dragStartCell = null;
+        }
+
+        // Pointer Events unify Mouse + Touch seamlessly
+        gridEl.addEventListener('pointerdown', handleDragStart);
+        window.addEventListener('pointermove', handleDragMove);
+        window.addEventListener('pointerup', handleDragEnd);
+        window.addEventListener('pointercancel', handleDragEnd);
+
+        /**
+         * ============================================================================
+         * WORD VALIDATION & BILINGUAL MODAL DISPLAY
+         * ============================================================================
+         */
+        function validateSelectedCells(cells) {
+            const forwardStr = cells.map(({ r, c }) => grid[r][c]).join('');
+            const reverseStr = forwardStr.split('').reverse().join('');
+
+            // Find matching unfound term
+            const matchedPlaced = placedWords.find(item => {
+                if (foundWords.has(item.termObj.word)) return false;
+                return item.termObj.word === forwardStr || item.termObj.word === reverseStr;
+            });
+
+            if (matchedPlaced) {
+                const { termObj } = matchedPlaced;
+                foundWords.add(termObj.word);
+
+                // Apply persistent color highlight on the exact selected cells
+                const exactCellsToHighlight = { termObj, cells };
+                applyFoundStylingToGrid(exactCellsToHighlight, true);
+
+                // Re-apply all previously found words so overlapping shared letters remain clearly colored
+                placedWords.forEach(pw => {
+                    if (foundWords.has(pw.termObj.word) && pw.termObj.word !== termObj.word) {
+                        applyFoundStylingToGrid(pw, false);
+                    }
+                });
+
+                renderWordList();
+                updateProgressUI();
+
+                // Show Bilingual Explanation Modal + Update Inline Card
+                showTermExplanation(termObj, true);
+            }
+        }
+
+        function showTermExplanation(termObj, openModal = true) {
+            activeViewedTerm = termObj;
+
+            // 1. Update Persistent Inline Knowledge Card on the Right
+            document.getElementById('inline-placeholder').classList.add('hidden');
+            document.getElementById('inline-content').classList.remove('hidden');
+
+            const inlineCard = document.getElementById('inline-info-card');
+            inlineCard.style.borderLeftColor = termObj.colorText;
+
+            const badge = document.getElementById('inline-badge');
+            badge.textContent = termObj.display;
+            badge.style.backgroundColor = termObj.colorBg;
+            badge.style.color = termObj.colorText;
+
+            document.getElementById('inline-full-name').textContent = termObj.fullNameEn;
+            document.getElementById('inline-vi-title').textContent = termObj.fullNameVi;
+            document.getElementById('inline-desc-en').textContent = termObj.descEn;
+            document.getElementById('inline-desc-vi').textContent = termObj.descVi;
+
+            // 2. Populate and Open Popup Modal
+            if (openModal) {
+                document.getElementById('modal-term-title').textContent = termObj.display;
+                document.getElementById('modal-term-subtitle').textContent = termObj.fullNameEn;
+                document.getElementById('modal-vi-name').textContent = termObj.fullNameVi;
+                document.getElementById('modal-desc-en').textContent = termObj.descEn;
+                document.getElementById('modal-desc-vi').textContent = termObj.descVi;
+
+                termModal.classList.remove('hidden');
+                termModal.classList.add('flex');
+                requestAnimationFrame(() => {
+                    termModalPanel.classList.remove('scale-95', 'opacity-0');
+                    termModalPanel.classList.add('scale-100', 'opacity-100');
+                });
+            }
+        }
+
+        function closeTermModal() {
+            termModalPanel.classList.remove('scale-100', 'opacity-100');
+            termModalPanel.classList.add('scale-95', 'opacity-0');
+
+            setTimeout(() => {
+                termModal.classList.add('hidden');
+                termModal.classList.remove('flex');
+
+                // Check if all 10 words are now found -> trigger Victory Celebration!
+                if (foundWords.size === TERMS_DATA.length) {
+                    triggerVictoryCelebration();
+                }
+            }, 200);
+        }
+
+        function triggerVictoryCelebration() {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 90,
+                    spread: 75,
+                    origin: { y: 0.6 },
+                    colors: ['#0ea5e9', '#ec4899', '#8b5cf6', '#10b981']
+                });
+            }
+            victoryModal.classList.remove('hidden');
+            victoryModal.classList.add('flex');
+        }
+
+        function closeVictoryModal() {
+            victoryModal.classList.add('hidden');
+            victoryModal.classList.remove('flex');
+        }
+
+        /**
+         * ============================================================================
+         * HINT SYSTEM (FLASHES FIRST LETTER OF AN UNFOUND WORD)
+         * ============================================================================
+         */
+        function triggerHint() {
+            // Clear any existing hint animations
+            gridEl.querySelectorAll('.grid-cell.hint-active').forEach(el => {
+                el.classList.remove('hint-active');
+            });
+
+            const unfound = placedWords.filter(pw => !foundWords.has(pw.termObj.word));
+            if (unfound.length === 0) return;
+
+            // Pick a random unfound word and highlight its starting cell
+            const randomItem = unfound[Math.floor(Math.random() * unfound.length)];
+            const firstCell = randomItem.cells[0];
+            const cellEl = getCellElement(firstCell.r, firstCell.c);
+
+            if (cellEl) {
+                cellEl.classList.add('hint-active');
+                setTimeout(() => {
+                    cellEl.classList.remove('hint-active');
+                }, 3500);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * EVENT LISTENERS & INITIALIZATION
+         * ============================================================================
+         */
+        document.getElementById('btn-new-game').addEventListener('click', () => {
+            closeVictoryModal();
+            generateNewPuzzle();
+        });
+
+        document.getElementById('btn-hint').addEventListener('click', triggerHint);
+
+        document.getElementById('btn-close-modal').addEventListener('click', closeTermModal);
+        document.getElementById('btn-continue-game').addEventListener('click', closeTermModal);
+
+        // Close modal when clicking backdrop
+        termModal.addEventListener('click', (e) => {
+            if (e.target === termModal) {
+                closeTermModal();
+            }
+        });
+
+        // Re-open modal from inline card
+        document.getElementById('btn-open-modal-again').addEventListener('click', () => {
+            if (activeViewedTerm) {
+                showTermExplanation(activeViewedTerm, true);
+            }
+        });
+
+        // Victory modal actions
+        document.getElementById('btn-victory-review').addEventListener('click', closeVictoryModal);
+        document.getElementById('btn-victory-replay').addEventListener('click', () => {
+            closeVictoryModal();
+            generateNewPuzzle();
+        });
+
+        // Keyboard ESC support for modals
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (!termModal.classList.contains('hidden')) closeTermModal();
+                if (!victoryModal.classList.contains('hidden')) closeVictoryModal();
+            }
+        });
+
+        // Initialize on window load
+        window.onload = function () {
+            generateNewPuzzle();
+        };
+    </script>
+</body>
+</html>
